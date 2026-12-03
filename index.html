@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>必胜客极速点单</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+        body { font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; background-color: #E31837; color: #fff; overflow: hidden; height: 100vh; display: flex; flex-direction: column; }
+        
+        /* 顶部信息栏 */
+        #header { display: flex; justify-content: space-between; padding: 15px 20px; background: rgba(0,0,0,0.2); font-size: 18px; font-weight: bold; z-index: 10; }
+        
+        /* 游戏主区域 */
+        #game-area { flex: 1; position: relative; overflow: hidden; background: radial-gradient(circle, #ff4d4d 0%, #E31837 100%); }
+        
+        /* 游戏元素（食物） */
+        .food-item { position: absolute; font-size: 45px; cursor: pointer; transition: transform 0.1s ease-out; will-change: transform; filter: drop-shadow(0 5px 5px rgba(0,0,0,0.3)); }
+        .food-item:active { transform: scale(0.8) !important; }
+        
+        /* 开始/结束遮罩层 */
+        #overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 20; text-align: center; }
+        #overlay h1 { font-size: 32px; margin-bottom: 10px; color: #FFC72C; }
+        #overlay p { font-size: 16px; margin-bottom: 30px; color: #ddd; }
+        #start-btn { padding: 15px 40px; font-size: 20px; font-weight: bold; color: #E31837; background: #FFC72C; border: none; border-radius: 30px; box-shadow: 0 5px 15px rgba(255, 199, 44, 0.4); }
+        
+        /* 点击特效 */
+        .score-popup { position: absolute; color: #FFC72C; font-weight: bold; font-size: 20px; pointer-events: none; animation: floatUp 0.6s ease-out forwards; z-index: 15; }
+        @keyframes floatUp { 0% { transform: translateY(0) scale(1); opacity: 1; } 100% { transform: translateY(-40px) scale(1.5); opacity: 0; } }
+    </style>
+</head>
+<body>
+
+    <div id="header">
+        <div>⏱️ 时间: <span id="time-display">30</span>s</div>
+        <div>🏆 得分: <span id="score-display">0</span></div>
+    </div>
+
+    <div id="game-area">
+        <div id="overlay">
+            <h1>🍕 必胜客极速点单</h1>
+            <p>30秒内，快速点击屏幕上出现的必胜客美食！<br>小心手速要快哦~</p>
+            <button id="start-btn">开始接单</button>
+        </div>
+    </div>
+
+    <script>
+        const gameArea = document.getElementById('game-area');
+        const scoreDisplay = document.getElementById('score-display');
+        const timeDisplay = document.getElementById('time-display');
+        const overlay = document.getElementById('overlay');
+        const startBtn = document.getElementById('start-btn');
+
+        // 必胜客元素素材库（使用Emoji代替图片，可自定义替换）
+        const foodEmojis = ['🍕', '🍟', '🍗', '🥤', '🍝', '🍄', '🧅', '🍅'];
+        
+        let score = 0;
+        let timeLeft = 30;
+        let gameInterval, spawnInterval;
+        let isPlaying = false;
+
+        // 初始化/开始游戏
+        startBtn.addEventListener('click', () => {
+            score = 0;
+            timeLeft = 30;
+            scoreDisplay.textContent = score;
+            timeDisplay.textContent = timeLeft;
+            overlay.style.display = 'none';
+            isPlaying = true;
+
+            // 倒计时
+            gameInterval = setInterval(() => {
+                timeLeft--;
+                timeDisplay.textContent = timeLeft;
+                if (timeLeft <= 0) endGame();
+            }, 1000);
+
+            // 生成食物
+            spawnFood();
+        });
+
+        // 生成食物逻辑
+        function spawnFood() {
+            if (!isPlaying) return;
+
+            const food = document.createElement('div');
+            food.className = 'food-item';
+            food.textContent = foodEmojis[Math.floor(Math.random() * foodEmojis.length)];
+            
+            // 随机位置 (留出边距防止超出屏幕)
+            const maxX = gameArea.clientWidth - 60;
+            const maxY = gameArea.clientHeight - 60;
+            const randomX = Math.max(10, Math.floor(Math.random() * maxX));
+            const randomY = Math.max(10, Math.floor(Math.random() * maxY));
+            
+            food.style.left = randomX + 'px';
+            food.style.top = randomY + 'px';
+            
+            // 随机初始大小
+            const scale = 0.8 + Math.random() * 0.5;
+            food.style.transform = `scale(${scale})`;
+
+            // 点击/触摸事件 (使用 touchstart 和 mousedown 保证移动端响应速度)
+            const handleTap = (e) => {
+                e.preventDefault();
+                if (!isPlaying) return;
+                
+                // 加分
+                score += 10;
+                scoreDisplay.textContent = score;
+                
+                // 显示得分特效
+                showScorePopup(randomX, randomY);
+                
+                // 移除食物
+                food.remove();
+            };
+
+            food.addEventListener('touchstart', handleTap, {passive: false});
+            food.addEventListener('mousedown', handleTap);
+
+            gameArea.appendChild(food);
+
+            // 食物自动消失时间 (随时间缩短)
+            const lifespan = Math.max(800, 2000 - (30 - timeLeft) * 40);
+            setTimeout(() => {
+                if (food.parentNode) food.remove();
+            }, lifespan);
+
+            // 动态调整生成频率
+            const spawnRate = Math.max(300, 800 - (30 - timeLeft) * 15);
+            spawnInterval = setTimeout(spawnFood, spawnRate);
+        }
+
+        // 得分飘字特效
+        function showScorePopup(x, y) {
+            const popup = document.createElement('div');
+            popup.className = 'score-popup';
+            popup.textContent = '+10';
+            popup.style.left = x + 20 + 'px';
+            popup.style.top = y + 'px';
+            gameArea.appendChild(popup);
+            setTimeout(() => popup.remove(), 600);
+        }
+
+        // 结束游戏
+        function endGame() {
+            isPlaying = false;
+            clearInterval(gameInterval);
+            clearTimeout(spawnInterval);
+            
+            // 清空屏幕上的食物
+            const foods = document.querySelectorAll('.food-item');
+            foods.forEach(f => f.remove());
+
+            overlay.innerHTML = `
+                <h1>⏰ 时间到！</h1>
+                <p style="font-size: 24px; color: #FFC72C; margin: 15px 0;">最终得分：${score}</p>
+                <p>${score > 300 ? '太棒了！你是金牌外卖员！' : '继续加油，争取破纪录！'}</p>
+                <button id="start-btn" onclick="location.reload()">再来一单</button>
+            `;
+            overlay.style.display = 'flex';
+        }
+    </script>
+</body>
+</html>
